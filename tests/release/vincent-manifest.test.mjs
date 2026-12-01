@@ -39,22 +39,23 @@ function fixture() {
   git("switch", "--quiet", "release");
   git("remote", "add", "origin", directory);
   git("remote", "add", "upstream", directory);
+  const env = {
+    ...process.env,
+    CH_REPO: directory,
+    CH_WORK: path.join(directory, ".work"),
+    CH_UPSTREAM_REMOTE: "upstream",
+    CH_FORK_REMOTE: "origin",
+  };
   function run(script, ...args) {
     return spawnSync("bash", [path.join(directory, "scripts", script), ...args], {
       cwd: directory,
       encoding: "utf8",
-      env: {
-        ...process.env,
-        CH_REPO: directory,
-        CH_WORK: path.join(directory, ".work"),
-        CH_UPSTREAM_REMOTE: "upstream",
-        CH_FORK_REMOTE: "origin",
-      },
+      env,
     });
   }
   const manifest = (value) =>
     writeFileSync(path.join(directory, "vincent", "branches.txt"), `${value}\n`);
-  return { directory, git, stable, preview, run, manifest };
+  return { directory, git, stable, preview, run, manifest, env };
 }
 
 it("merges a pinned stable commit without advancing to the branch's preview head", () => {
@@ -89,6 +90,31 @@ it("reports pinned revisions through the local release status command", () => {
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /MISSING/);
   assert.match(result.stdout, /1 commits to merge/);
+});
+
+it("keeps a conflicting path that contains spaces on one report line", () => {
+  const f = fixture();
+  const conflicting = "docs/conflict note.md";
+  mkdirSync(path.join(f.directory, "docs"), { recursive: true });
+  writeFileSync(path.join(f.directory, conflicting), "release side\n");
+  f.git("add", ".");
+  f.git("commit", "--quiet", "-m", "release edits the path with a space");
+  f.git("switch", "--quiet", "-c", "spacey", "v0.17.4");
+  mkdirSync(path.join(f.directory, "docs"), { recursive: true });
+  writeFileSync(path.join(f.directory, conflicting), "feature side\n");
+  f.git("add", ".");
+  f.git("commit", "--quiet", "-m", "feature edits the path with a space");
+  f.git("update-ref", "refs/remotes/origin/spacey", f.git("rev-parse", "HEAD"));
+  f.git("switch", "--quiet", "release");
+  f.manifest("spacey");
+  const report = path.join(f.directory, "conflicts.md");
+  f.env.CONFLICT_REPORT = report;
+  const result = f.run("vincent-ci.sh", "merge", "v0.17.4");
+  assert.notEqual(result.status, 0);
+  const bullets = readFileSync(report, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("- `"));
+  assert.deepEqual(bullets, [`- \`${conflicting}\``]);
 });
 
 it("keeps the repository manifest free of stage3 draft prefixes and ca8c7fab ancestors", () => {

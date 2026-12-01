@@ -90,7 +90,9 @@ merge_ref() {
     {
       echo "### Conflict merging \`$ref\`"
       echo
-      printf -- '- `%s`\n' $conflicts
+      # One bullet per path: quote the newline-separated list so paths containing
+      # spaces stay intact instead of being split into separate words.
+      printf -- '%s\n' "$conflicts" | sed 's/^\(.*\)$/- `\1`/'
     } >>"${CONFLICT_REPORT:-/dev/null}"
     git merge --abort || true
     return 1

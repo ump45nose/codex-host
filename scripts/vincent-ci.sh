@@ -84,7 +84,9 @@ merge_ref() {
     printf '### Could not merge `%s`\n\n```\n%s\n```\n' "$ref" "$output" >>"${CONFLICT_REPORT:-/dev/null}"
     return 1
   fi
-  conflicts="$(git diff --name-only --diff-filter=U)"
+  # core.quotePath=false keeps non-ASCII paths readable in the report instead of
+  # turning them into octal escapes wrapped in quotes.
+  conflicts="$(git -c core.quotePath=false diff --name-only --diff-filter=U)"
   if [[ -n "$conflicts" ]]; then
     printf '%s\n' "$conflicts" | sed 's/^/  conflict: /' >&2
     {

@@ -210,7 +210,8 @@ merge_manifest() {
     if git -C "$wt" merge-base --is-ancestor "$ref" HEAD; then log "skip $b: already contained"; continue; fi
     log "merging $b"
     if ! merge_ref "$wt" "$ref"; then
-      git -C "$wt" diff --name-only --diff-filter=U | sed 's/^/    conflict: /' >&2
+      git -C "$wt" -c core.quotePath=false diff --name-only --diff-filter=U |
+        sed 's/^/    conflict: /' >&2
       if $skip_conflicts; then
         git -C "$wt" merge --abort; skipped+=("$b(conflict)"); continue
       fi

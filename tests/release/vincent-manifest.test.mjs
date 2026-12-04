@@ -92,21 +92,27 @@ it("reports pinned revisions through the local release status command", () => {
   assert.match(result.stdout, /1 commits to merge/);
 });
 
-it("keeps a conflicting path that contains spaces on one report line", () => {
+it.each([
+  ["space", "docs/conflict note.md"],
+  ["non-ASCII", "docs/提案 记录.md"],
+])("reports a conflicting path with %s as one readable bullet", (label, conflicting) => {
   const f = fixture();
-  const conflicting = "docs/conflict note.md";
+  // Pin the default that turns non-ASCII paths into octal escapes, so the report
+  // assertion does not depend on the developer's global git config.
+  f.git("config", "core.quotePath", "true");
+  const branch = `conflict-${label.replace(/[^a-z]/g, "")}`;
   mkdirSync(path.join(f.directory, "docs"), { recursive: true });
   writeFileSync(path.join(f.directory, conflicting), "release side\n");
   f.git("add", ".");
-  f.git("commit", "--quiet", "-m", "release edits the path with a space");
-  f.git("switch", "--quiet", "-c", "spacey", "v0.17.4");
+  f.git("commit", "--quiet", "-m", "release edits the conflicting path");
+  f.git("switch", "--quiet", "-c", branch, "v0.17.4");
   mkdirSync(path.join(f.directory, "docs"), { recursive: true });
   writeFileSync(path.join(f.directory, conflicting), "feature side\n");
   f.git("add", ".");
-  f.git("commit", "--quiet", "-m", "feature edits the path with a space");
-  f.git("update-ref", "refs/remotes/origin/spacey", f.git("rev-parse", "HEAD"));
+  f.git("commit", "--quiet", "-m", "feature edits the conflicting path");
+  f.git("update-ref", `refs/remotes/origin/${branch}`, f.git("rev-parse", "HEAD"));
   f.git("switch", "--quiet", "release");
-  f.manifest("spacey");
+  f.manifest(branch);
   const report = path.join(f.directory, "conflicts.md");
   f.env.CONFLICT_REPORT = report;
   const result = f.run("vincent-ci.sh", "merge", "v0.17.4");
@@ -115,6 +121,7 @@ it("keeps a conflicting path that contains spaces on one report line", () => {
     .split("\n")
     .filter((line) => line.startsWith("- `"));
   assert.deepEqual(bullets, [`- \`${conflicting}\``]);
+  assert.doesNotMatch(result.stderr, /\\[0-7]{3}/);
 });
 
 it("keeps the repository manifest free of stage3 draft prefixes and ca8c7fab ancestors", () => {
